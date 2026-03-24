@@ -1,0 +1,79 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalDependencies": [
+    ".env",
+    ".env.local",
+    ".env.production"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**", "!.dist/cache/**"],
+      "cache": true
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["^build"]
+    },
+    "lint": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": true
+    },
+    "lint:fix": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": true
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": true
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "outputs": ["coverage/**"],
+      "cache": true
+    },
+    "test:coverage": {
+      "dependsOn": ["build"],
+      "outputs": ["coverage/**"],
+      "cache": true
+    },
+    "clean": {
+      "cache": false
+    },
+    "db:migrate": {
+      "cache": false
+    },
+    "db:seed": {
+      "cache": false
+    },
+    "docker:build": {
+      "cache": false
+    },
+    "format": {
+      "cache": false
+    }
+  },
+  "globalPassThroughEnv": [
+    "CI",
+    "NODE_ENV",
+    "VERCEL",
+    "RAILWAY",
+    "DATABASE_URL",
+    "ANTHROPIC_API_KEY",
+    "OLLAMA_BASE_URL",
+    "REDIS_URL",
+    "GITHUB_TOKEN"
+  ],
+  "pipeline": {
+    "//#db:migrate": {},
+    "//#db:seed": {}
+  },
+  "remoteCache": {
+    "enabled": false
+  }
+}

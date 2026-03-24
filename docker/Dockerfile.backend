@@ -1,0 +1,147 @@
+# =============================================================================
+# ResearchCode Nexus — Backend Dockerfile (Multi-Stage)
+#
+# Stages:
+#   1. builder  — Install all dependencies (including dev)
+#   2. base    — Runtime base with Python + uv
+#   3. dev     — Development image with hot reload
+#   4. prod    — Minimal production image with gunicorn
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: Builder
+# -----------------------------------------------------------------------------
+FROM python:3.12-slim AS builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv (fast Python package manager)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Copy dependency files first (for layer caching)
+COPY apps/backend/pyproject.toml apps/backend/
+COPY apps/backend/pyproject.lock apps/backend/
+COPY apps/backend/uv.lock apps/backend/
+
+# Install all dependencies (including dev)
+RUN if [ -f apps/backend/uv.lock ]; then \
+        uv sync --frozen --no-install-project --all-extras; \
+    else \
+        uv sync --no-install-project --all-extras --dev; \
+    fi
+
+# Copy source code
+COPY apps/backend/src /app/src
+
+# Set Python path
+ENV PYTHONPATH=/app
+
+
+# -----------------------------------------------------------------------------
+# Stage 2: Base (runtime dependencies only)
+# -----------------------------------------------------------------------------
+FROM python:3.12-slim AS base
+
+# Install runtime dependencies only
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    libgomp1 \
+    libopenblas-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get autoremove -y
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Copy virtual environment from builder
+COPY --from=builder /app/.venv /app/.venv
+
+# Set Python path and activate venv
+ENV PYTHONPATH=/app
+ENV PATH="/app/.venv/bin:$PATH"
+ENV VIRTUAL_ENV=/app
+
+# Verify Python version
+RUN python --version
+
+
+# -----------------------------------------------------------------------------
+# Stage 3: Development
+# -----------------------------------------------------------------------------
+FROM base AS dev
+
+# Install additional dev tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    vim \
+    less \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy source and alembic config
+COPY apps/backend/src /app/src
+COPY apps/backend/alembic /app/alembic
+COPY apps/backend/alembic.ini /app/alembic.ini
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+EXPOSE 8000
+
+# Hot reload with uvicorn
+CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+
+# -----------------------------------------------------------------------------
+# Stage 4: Production
+# -----------------------------------------------------------------------------
+FROM base AS prod
+
+# Install gunicorn for production serving
+RUN uv pip install gunicorn[gevent] uvicorn[standard]
+
+# Copy application source (already in /app from base)
+COPY apps/backend/src /app/src
+
+# Copy Alembic migrations
+COPY apps/backend/alembic /app/alembic
+COPY apps/backend/alembic.ini /app/alembic.ini
+
+# Environment variables for production
+ENV PYTHONPATH=/app
+ENV ENVIRONMENT=production
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Expose port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Run as non-root user
+RUN groupadd --gid 1000 rcn && \
+    useradd --uid 1000 --gid rcn --shell /bin/bash --create-home rcn
+USER rcn
+
+# Start gunicorn with uvicorn workers
+# 2 workers per CPU core, + 1 for the main process
+CMD ["gunicorn", \
+     "--bind", "0.0.0.0:8000", \
+     "--workers", "2", \
+     "--threads", "4", \
+     "--worker-class", "uvicorn.workers.UvicornWorker", \
+     "--worker-tmp-dir", "/dev/shm", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-", \
+     "--timeout", "120", \
+     "--keep-alive", "5", \
+     "app.main:app"]

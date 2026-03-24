@@ -1,0 +1,131 @@
+# =============================================================================
+# ResearchCode Nexus — Frontend Dockerfile (Multi-Stage)
+#
+# Stages:
+#   1. deps    — Install npm dependencies
+#   2. builder — Build Next.js with Turbopack
+#   3. dev     — Development image with hot reload
+#   4. prod    — Minimal production image (standalone output)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: Dependencies
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS deps
+
+WORKDIR /app
+
+# Copy package files
+COPY apps/frontend/package.json apps/frontend/package-lock.json* ./
+
+# Copy workspace manifests
+COPY package.json turbo.json tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+COPY packages/agents/package.json packages/agents/
+
+# Install dependencies (use npm for Next.js compatibility)
+RUN if [ -f package-lock.json ]; then \
+        npm ci --legacy-peer-deps; \
+    else \
+        npm install --legacy-peer-deps; \
+    fi
+
+
+# -----------------------------------------------------------------------------
+# Stage 2: Builder
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy dependencies from deps stage
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/packages ./packages
+
+# Copy source code
+COPY . .
+
+# Set TypeScript config
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Build the Next.js application with standalone output
+RUN npm run build --workspace=apps/frontend
+
+
+# -----------------------------------------------------------------------------
+# Stage 3: Development
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS dev
+
+WORKDIR /app
+
+# Install runtime dependencies
+RUN apk add --no-cache curl
+
+# Copy package files
+COPY apps/frontend/package.json apps/frontend/package-lock.json* ./
+COPY package.json turbo.json tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+COPY packages/agents/package.json packages/agents/
+
+# Install dependencies
+RUN npm ci --legacy-peer-deps && \
+    npm install --legacy-peer-deps
+
+# Copy source code
+COPY . .
+
+# Set environment
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV TURBOPACK_DEV=1
+
+# Expose port
+EXPOSE 3000
+
+# Dev server with hot reload
+CMD ["npm", "run", "dev", "--workspace=apps/frontend", "--", "-p", "3000"]
+
+
+# -----------------------------------------------------------------------------
+# Stage 4: Production (Minimal)
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS prod
+
+# Install nginx for production serving
+RUN apk add --no-cache nginx
+
+WORKDIR /app
+
+# Copy standalone Next.js build from builder
+COPY --from=builder /app/apps/frontend/.next/standalone ./
+COPY --from=builder /app/apps/frontend/.next/static ./static
+COPY --from=builder /app/apps/frontend/public ./public
+
+# Copy nginx configuration
+COPY docker/nginx.frontend.conf /etc/nginx/http.d/default.conf
+
+# Create non-root user
+RUN addgroup -g 1000 -S rcn && \
+    adduser -u 1000 -S rcn -G rcn -s /bin/false && \
+    chown -R rcn:rcn /app
+
+# Environment variables
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+
+# Expose port
+EXPOSE 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3000 || exit 1
+
+# Run as non-root user
+USER rcn
+
+# Start nginx with Next.js
+CMD ["sh", "-c", "nginx -g 'daemon off;' & exec node standalone.js"]

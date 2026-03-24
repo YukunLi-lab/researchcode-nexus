@@ -1,0 +1,176 @@
+# =============================================================================
+# ResearchCode Nexus — .gitignore
+# FAIR-compliant research platform — generated 2024
+# =============================================================================
+
+# --- Dependencies ---
+node_modules/
+.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# --- Build outputs ---
+.next/
+dist/
+build/
+.turbo/
+out/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.eggs/
+*.egg-info/
+*.egg
+*.whl
+pip-log.txt
+pip-delete-this-directory.txt
+.mypy_cache/
+.pytype/
+.ruff_cache/
+*.so
+
+# --- Jupyter Notebook ---
+.ipynb_checkpoints
+*.ipynb
+
+# --- Testing ---
+coverage/
+.nyc_output/
+*.coverage
+htmlcov/
+*.cover
+
+# --- Environment & Secrets ---
+.env
+.env.local
+.env.*.local
+.env.production
+.secrets/
+*.pem
+
+# --- IDE ---
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# --- Logs ---
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+.pnpm-debug.log*
+
+# --- Turbo ---
+.turbo/
+
+# --- Database ---
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# --- Docker ---
+.docker/
+
+# --- Prisma ---
+prisma/*.db
+prisma/*.db-journal
+
+# --- DVC ---
+.dvc/
+.dvcignore
+*.dvc
+
+# --- Models / Artifacts ---
+*.ckpt
+*.pt
+*.pth
+*.h5
+*.pkl
+*.joblib
+models/
+checkpoints/
+
+# --- LaTeX build artifacts ---
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.nav
+
+# --- Visualization outputs ---
+*.pdf
+*.png
+*.jpg
+!docs/**/*.png
+!docs/**/*.jpg
+
+# --- Temporary files ---
+tmp/
+temp/
+*.tmp
+*.temp
+.cache/
+.parcel-cache/
+
+# --- Husky ---
+.husky/_
+.husky/pre-commit
+.husky/pre-push
+
+# --- Turborepo remote cache (local) ---
+.turbo-credentials.json
+
+# --- TypeScript compiled output ---
+*.tsbuildinfo
+
+# --- pnpm ---
+pnpm-debug.log
+.pnpm-store/
+
+# --- ReScript ---
+*.bs.js
+
+# --- Rust ---
+target/
+Cargo.lock
+*.rlib
+
+# --- Julia ---
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+
+# --- Research outputs ---
+results/
+figures/
+wandb/
+tensorboard/
+mlruns/
+
+# --- Confidential ---
+*.confidential
+NOTES.md

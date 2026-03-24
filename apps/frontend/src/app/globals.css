@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 239 84% 67%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 91% 60%;
+    --secondary-foreground: 0 0% 100%;
+    --accent: 38 92% 50%;
+    --accent-foreground: 0 0% 9%;
+    --muted: 217 91% 60% / 0.3;
+    --muted-foreground: 215 20.2% 65.1%;
+    --destructive: 0 62.8% 50.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217 91% 60% / 0.3;
+    --input: 217 91% 60% / 0.3;
+    --ring: 239 84% 67%;
+    --radius: 0.5rem;
+    /* Scientific chart colors */
+    --chart-1: 239 84% 67%;
+    --chart-2: 174 66% 45%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 142 71% 45%;
+    --chart-5: 0 62.8% 50.6%;
+  }
+
+  .light {
+    --background: 210 40% 98%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 239 84% 67%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 91% 60%;
+    --secondary-foreground: 0 0% 100%;
+    --accent: 38 92% 50%;
+    --accent-foreground: 0 0% 9%;
+    --muted: 210 40% 93%;
+    --muted-foreground: 215 4 56%;
+    --destructive: 0 62.8% 50.6%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 239 84% 67%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--muted) / 0.3);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--primary) / 0.5);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary));
+  }
+
+  /* Focus visible */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Disable animations for reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* React Flow customizations */
+.react-flow__node {
+  font-size: 13px;
+}
+
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--card));
+}
+
+.react-flow__edge-path {
+  stroke: hsl(var(--primary) / 0.6);
+  stroke-width: 2;
+}
+
+.react-flow__minimap {
+  background: hsl(var(--muted) / 0.3);
+  border-radius: var(--radius);
+}
+
+/* Monaco editor container */
+.monaco-editor-container {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* Pipeline canvas */
+.pipeline-canvas {
+  background:
+    radial-gradient(circle at 1px 1px, hsl(var(--border) / 0.4) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* Agent node glow effects */
+.agent-node-hypothesis {
+  box-shadow: 0 0 20px hsl(var(--chart-1) / 0.3);
+}
+.agent-node-code_gen {
+  box-shadow: 0 0 20px hsl(var(--chart-2) / 0.3);
+}
+.agent-node-simulator {
+  box-shadow: 0 0 20px hsl(var(--chart-3) / 0.3);
+}
+.agent-node-analyzer {
+  box-shadow: 0 0 20px hsl(var(--chart-4) / 0.3);
+}
+.agent-node-paper_writer {
+  box-shadow: 0 0 20px hsl(var(--chart-5) / 0.3);
+}
+
+/* Loading shimmer */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--muted) / 0.3) 25%,
+    hsl(var(--primary) / 0.1) 50%,
+    hsl(var(--muted) / 0.3) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* Code block syntax highlighting */
+.code-block {
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 0.875rem;
+  line-height: 1.7;
+}

@@ -1,0 +1,181 @@
+name: Nightly Tests
+
+on:
+  schedule:
+    # Run at 2am UTC every day
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      full_tests:
+        description: "Run full test suite including integration"
+        required: false
+        default: "false"
+        type: boolean
+
+env:
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+
+jobs:
+  nightly-tests:
+    name: Full Nightly Test Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rcn_nightly
+          POSTGRES_USER: rcn
+          POSTGRES_PASSWORD: rcn_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rcn"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Backend full tests
+        env:
+          DATABASE_URL: postgresql+asyncpg://rcn:rcn_test_password@localhost:5432/rcn_nightly
+          REDIS_URL: redis://localhost:6379
+        run: |
+          cd apps/backend
+          uv sync --frozen --test
+          uv run pytest tests/ -v --tb=short --cov=app --cov-report=xml --cov-report=html
+
+      - name: Frontend tests (full)
+        run: npm run test --workspace=apps/frontend -- --run --coverage
+
+      - name: Upload coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml,./apps/frontend/coverage.xml
+          fail_ci_if_error: false
+
+  scientific-templates-test:
+    name: Scientific Templates Integration Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Test template loading
+        run: |
+          cd apps/backend
+          uv sync --frozen
+          uv run python -c "
+          from app.templates.starter_physics_ml import TEMPLATES
+          from app.templates import seed_templates
+          print(f'Found {len(TEMPLATES)} templates:')
+          for t in TEMPLATES:
+              print(f'  - {t[\"slug\"]}: {t[\"name\"]}')
+          print('All templates valid!')
+          "
+
+      - name: Test PyTorch node import
+        run: |
+          cd apps/backend
+          uv run python -c "
+          from app.agents.physics.pytorch_model import PyTorchModelNode, TrainingConfig
+          print('PyTorch node imports OK')
+          cfg = TrainingConfig(epochs=1)
+          print(f'TrainingConfig created: {cfg}')
+          "
+
+      - name: Test SymPy node import
+        run: |
+          cd apps/backend
+          uv run python -c "
+          from app.agents.physics.sympy_physics import SymPyPhysicsNode
+          from app.agents.physics.sympy_physics import run_sympy_physics
+          print('SymPy node imports OK')
+          result = run_sympy_physics('simplify', expression='(x+1)**2 - x**2')
+          print(f'Simplify result: {result}')
+          "
+
+      - name: Test RDKit node import
+        run: |
+          cd apps/backend
+          uv run python -c "
+          from app.agents.bioinformatics.rdkit_node import RDKitNode, rdkit_parse_smiles
+          print('RDKit node imports OK')
+          "
+
+      - name: Test Qiskit node import
+        run: |
+          cd apps/backend
+          uv run python -c "
+          from app.agents.quantum.qiskit_node import QiskitNode
+          print('Qiskit node imports OK')
+          node = QiskitNode()
+          print(f'QiskitNode created, node_type={node.node_type}')
+          "
+
+  lammps-test:
+    name: LAMMPS Node Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Test LAMMPS node import and config
+        run: |
+          cd apps/backend
+          uv sync --frozen
+          uv run python -c "
+          from app.agents.physics.lammps_driver import LAMMPSNode, LAMMPSConfig
+          print('LAMMPS node imports OK')
+          cfg = LAMMPSConfig(ensemble='nvt', temperature=300, n_steps=1000)
+          node = LAMMPSNode(cfg)
+          print(f'LAMMPSNode created, ensemble={node.config.ensemble}')
+          input_script = node._generate_lammps_input()
+          print(f'Generated input script ({len(input_script)} chars)')
+          print('LAMMPS test passed!')
+          "

@@ -1,0 +1,70 @@
+{
+  "name": "researchcode-nexus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FAIR-compliant AI-native platform for generating, executing, validating, and publishing full-stack scientific research pipelines",
+  "packageManager": "npm@10.9.0",
+  "engines": {
+    "node": ">=20.18.0",
+    "npm": ">=10.9.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "templates/*"
+  ],
+  "scripts": {
+    "dev": "turbo dev",
+    "dev:frontend": "turbo dev --filter=@rcn/frontend",
+    "dev:backend": "turbo dev --filter=@rcn/backend",
+    "build": "turbo build",
+    "build:frontend": "turbo build --filter=@rcn/frontend",
+    "build:backend": "turbo build --filter=@rcn/backend",
+    "lint": "turbo lint",
+    "lint:fix": "turbo lint:fix",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "test:coverage": "turbo test:coverage",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,mdx,yml,yaml}\"",
+    "clean": "turbo clean && rm -rf node_modules",
+    "docker:build": "docker compose build",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "db:migrate": "turbo --filter=@rcn/backend run db:migrate",
+    "db:seed": "turbo --filter=@rcn/backend run db:seed",
+    "typecheck:all": "turbo typecheck",
+    "mypy": "turbo run mypy",
+    "prepare": "husky install"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "prettier": "^3.4.2",
+    "prettier-plugin-tailwindcss": "^0.6.10",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.3.0",
+    "eslint": "^9.17.0",
+    "typescript-eslint": "^8.20.0",
+    "rome": "^15.0.1"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,mdx,yml,yaml}": [
+      "prettier --write"
+    ]
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-conventional-changelog"
+    }
+  },
+  "release": {
+    "branches": ["main", "develop"],
+    "conventionalCommits": true,
+    "githubRelease": true
+  }
+}

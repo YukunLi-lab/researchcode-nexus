@@ -1,0 +1,243 @@
+# =============================================================================
+# ResearchCode Nexus — docker-compose.yml
+# Self-hosted, FAIR-compliant AI-native research platform
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # Frontend — Next.js 15
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      target: development
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - DATABASE_URL=sqlite+aiosqlite:///./data/researchcode_nexus.db
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-3-5-sonnet-20241022}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - NEXTAUTH_URL=http://localhost:3000
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
+    volumes:
+      - ./apps/frontend:/app
+      - /app/node_modules
+      - ./data:/app/data
+    depends_on:
+      - backend
+      - redis
+    networks:
+      - rcn-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Backend — FastAPI
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+      target: development
+    ports:
+      - "8000:8000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=sqlite+aiosqlite:///./data/researchcode_nexus.db
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-3-5-sonnet-20241022}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_ENABLED=${OLLAMA_ENABLED:-false}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_APP_ID=${GITHUB_APP_ID}
+      - GITHUB_APP_PRIVATE_KEY=${GITHUB_APP_PRIVATE_KEY}
+      - SANDBOX_ENABLED=true
+      - OTEL_SERVICE_NAME=researchcode-nexus-backend
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}
+    volumes:
+      - ./apps/backend:/app
+      - /app/__pycache__
+      - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - redis
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    privileged: true
+
+  # ---------------------------------------------------------------------------
+  # Celery Worker — Async Agent Tasks
+  # ---------------------------------------------------------------------------
+  celery:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+      target: development
+    command: celery -A app.worker worker --loglevel=info --concurrency=4
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./data/researchcode_nexus.db
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-3-5-sonnet-20241022}
+      - SANDBOX_ENABLED=true
+      - OTEL_SERVICE_NAME=researchcode-nexus-celery
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}
+    volumes:
+      - ./apps/backend:/app
+      - /app/__pycache__
+      - ./data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - redis
+      - backend
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    privileged: true
+
+  # ---------------------------------------------------------------------------
+  # Redis — Message Broker
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 2gb --maxmemory-policy allkeys-lru
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Ollama — Local LLM (optional)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    profiles:
+      - local-llm
+
+  # ---------------------------------------------------------------------------
+  # MinIO — S3-compatible object storage
+  # ---------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    profiles:
+      - storage
+
+  # ---------------------------------------------------------------------------
+  # Typesense — Search (optional)
+  # ---------------------------------------------------------------------------
+  typesense:
+    image: typesense/typesense:26.0
+    ports:
+      - "8108:8108"
+    volumes:
+      - typesense_data:/data
+    command: >
+      typesense-server
+      --data-dir=/data
+      --api-key=xyz
+      --enable-search=true
+      --search-num-cpus=4
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    profiles:
+      - search
+
+  # ---------------------------------------------------------------------------
+  # Jaeger — Distributed Tracing
+  # ---------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"  # UI
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+      - SPAN_STORAGE_TYPE=badger
+    volumes:
+      - jaeger_data:/badger
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    profiles:
+      - observability
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — Optional production database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=rcn
+      - POSTGRES_PASSWORD=rcn_password
+      - POSTGRES_DB=researchcode_nexus
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - rcn-network
+    restart: unless-stopped
+    profiles:
+      - production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rcn"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  rcn-network:
+    driver: bridge
+    name: rcn_network
+
+volumes:
+  redis_data:
+    name: rcn_redis_data
+  ollama_data:
+    name: rcn_ollama_data
+  minio_data:
+    name: rcn_minio_data
+  typesense_data:
+    name: rcn_typesense_data
+  jaeger_data:
+    name: rcn_jaeger_data
+  postgres_data:
+    name: rcn_postgres_data
